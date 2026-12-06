@@ -2,6 +2,7 @@ package cose
 
 import (
 	"crypto"
+	"slices"
 	"strconv"
 )
 
@@ -42,7 +43,23 @@ const (
 
 	// PureEdDSA by RFC 8152.
 	AlgorithmEdDSA Algorithm = -8
+
+	// ML-DSA-44 by RFC 9964.
+	AlgorithmMLDSA44 Algorithm = -48
+
+	// ML-DSA-65 by RFC 9964.
+	AlgorithmMLDSA65 Algorithm = -49
+
+	// ML-DSA-87 by RFC 9964.
+	AlgorithmMLDSA87 Algorithm = -50
 )
+
+var supportedSignatureAlgorithms = []Algorithm{
+	AlgorithmPS256, AlgorithmPS384, AlgorithmPS512,
+	AlgorithmES256, AlgorithmES384, AlgorithmES512,
+	AlgorithmEd25519, AlgorithmEdDSA,
+	AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87,
+}
 
 // Signature algorithms known, but not supported by this library.
 //
@@ -63,6 +80,10 @@ const (
 	AlgorithmRS512 Algorithm = -259
 )
 
+var knownSignatureAlgorithms = []Algorithm{
+	AlgorithmRS256, AlgorithmRS384, AlgorithmRS512,
+}
+
 // Hash algorithms by RFC 9054.
 const (
 	// SHA-256 by RFC 9054.
@@ -74,6 +95,10 @@ const (
 	// SHA-512 by RFC 9054.
 	AlgorithmSHA512 Algorithm = -44
 )
+
+var supportedHashAlgorithms = []Algorithm{
+	AlgorithmSHA256, AlgorithmSHA384, AlgorithmSHA512,
+}
 
 // ECDH key agreement algorithms by RFC 9053.
 //
@@ -111,8 +136,20 @@ const (
 	AlgorithmECDHSSA256KW Algorithm = -34
 )
 
+var supportedKeyAgreementAlgorithms = []Algorithm{
+	AlgorithmECDHESHKDF256, AlgorithmECDHESHKDF512,
+	AlgorithmECDHSSHKDF256, AlgorithmECDHSSHKDF512,
+	AlgorithmECDHESA128KW, AlgorithmECDHESA192KW, AlgorithmECDHESA256KW,
+	AlgorithmECDHSSA128KW, AlgorithmECDHSSA192KW, AlgorithmECDHSSA256KW,
+}
+
 // AlgorithmReserved represents a reserved algorithm value by RFC 9053.
 const AlgorithmReserved Algorithm = 0
+
+var allAlgorithms = slices.Concat(
+	supportedSignatureAlgorithms, knownSignatureAlgorithms,
+	supportedHashAlgorithms, supportedKeyAgreementAlgorithms,
+)
 
 // Algorithm represents an IANA algorithm entry in the COSE Algorithms registry.
 //
@@ -151,6 +188,12 @@ func (a Algorithm) String() string {
 		// As stated in RFC 8152 section 8.2, only the pure EdDSA version is
 		// used for COSE.
 		return "EdDSA"
+	case AlgorithmMLDSA44:
+		return "ML-DSA-44"
+	case AlgorithmMLDSA65:
+		return "ML-DSA-65"
+	case AlgorithmMLDSA87:
+		return "ML-DSA-87"
 	case AlgorithmECDHESHKDF256:
 		return "ECDH-ES + HKDF-256"
 	case AlgorithmECDHESHKDF512:
