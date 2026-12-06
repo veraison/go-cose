@@ -42,6 +42,8 @@ func TestNewSigner(t *testing.T) {
 		t.Fatalf("rsa.GenerateKey() error = %v", err)
 	}
 
+	mlsda44Key := generateTestMLDSAKey(t)
+
 	// run tests
 	tests := []struct {
 		name    string
@@ -124,6 +126,21 @@ func TestNewSigner(t *testing.T) {
 			name:    "unassigned algorithm",
 			alg:     -1,
 			wantErr: "can't create new Signer for Algorithm(-1): unknown algorithm: algorithm not supported",
+		},
+		{
+			name: "mldsa signer",
+			alg:  AlgorithmMLDSA44,
+			key:  mlsda44Key,
+			want: &mldsaSigner{
+				alg: AlgorithmMLDSA44,
+				key: mlsda44Key,
+			},
+		},
+		{
+			name:    "mldsa signer key algorithm mismatch",
+			alg:     AlgorithmMLDSA65,
+			key:     mlsda44Key,
+			wantErr: "ML-DSA-65: invalid private key",
 		},
 	}
 	for _, tt := range tests {

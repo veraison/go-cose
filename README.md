@@ -258,6 +258,7 @@ go-cose has built-in supports the following algorithms:
 - PS{256,384,512}: RSASSA-PSS w/ SHA as defined in RFC 8230.
 - ES{256,384,512}: ECDSA w/ SHA as defined in RFC 8152.
 - Ed25519: PureEdDSA as defined in RFC 8152.
+- ML-DSA-{44,65,87}: MLA-DSA as defined in RFC9964.
 
 ### Custom Algorithms
 

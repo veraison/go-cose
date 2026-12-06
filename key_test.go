@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -584,6 +585,96 @@ func TestKey_UnmarshalCBOR(t *testing.T) {
 				ID:   []byte("our-secret"),
 				Params: map[any]any{
 					KeyLabelSymmetricK: mustHexToBytes("849b57219dae48de646d07dbb533566e976686457c1491be3a76dcea6c427188"),
+				},
+			},
+		},
+		// RFC9964 Figure 6: ML_DSA_44
+		{
+			name: "AKP ML_DSA_44",
+			data: mustHexToBytes(
+				"a5025820b8969ab4b37da9f0684e42647eb8a0be8b5b661ebf5d76f0583bf5" +
+					"b8d3a8059a010703382f20590520ba71f9f64e11baeb58fa9c6fbb6e14e61f18643dab49" +
+					"5b47539a9166ca0198131c44f826bbd56e34e55db5e5e2d733485e39ea260fc6000c5ea4" +
+					"ba80d3455cde53b46f34482aedfd5450fc2e1ba4f25d15f9c144242fb39bb52287189030" +
+					"c50498e1717b7c758b190a6748ea9aa3f7acaaf2c7cb526ed717c9f79aeb84214fa5cd8d" +
+					"ed92a0c3fa1558810f12c7050a367708d196cd24e5af974904aed8e4ce8872e8696b0b7b" +
+					"ca50e452cd7d30ea9a4adac0311d672c6bde8496240b07431463708895cd9bafc31632d7" +
+					"397649388fdafcbf7d305a3de9a495eca7433a8f83ba0f0b25c413c6e39c96eb7d691b34" +
+					"d37ce37f1eead1cf217e25ef34eecf3f7c60f84b8edfdde8405d4f832576c61ef98e0a2f" +
+					"28da187700953924f686b94614705bcf53d33fedd4348edddbdf28b5065e1f20775043e8" +
+					"5cf931f829179363a1a7e7404a838ec00086b0976386fe637c98244757e3f769ddd44674" +
+					"71bfad670f9a05f8246ee50a7b1eaf87fc4069c3ae2aa2033258117792f0bcd49e083fd1" +
+					"bc7496abff29cc94e4868b21214ed316525399a610fbdd4a80e7c80715f29578e2a84bb4" +
+					"0bdddbd9f47a11b6e7da118a1b658d359e8aef55eb46b5376b5b655979984a922beebfc5" +
+					"9bcd600d5309dccd72dbf0787db8ba757b537c1eafd5c0f50ea4bc9583549e2829a42c28" +
+					"cac248c96d78124c47159b18aedd754aba17b19d430fb78f633ea9d26f54a9bd50f8d8f6" +
+					"b73594f828976e7ea09c53bbb9f11a56c9507fb89b9a5ebc037a37267a95f85b8d64ca97" +
+					"192b10a66f417b3f61fe9ca57130a48fd925eae2ab5502d571c8a51903c1d398f4c1f76a" +
+					"7e11743976afdbc697f23094a3cd761ff9685de32e09fb3c28add453490300bc7c89dc01" +
+					"780096071722945775f264e1b0623bcf4619c712c838761205d87691b75ef360196cbb9e" +
+					"9b92a0d4c4ed62326e5024d77510b8ee2c7426cc22eae209dc9f13bde6bf08f5e7181bd3" +
+					"b459450b451a51539a715c21d67dd330eb5970db00d9edbfb2822b036fa13bafeb86d8dc" +
+					"78866e3f8d43e53d78cca5595a6faf886b5dc112f1cf4adcfa875800d90b48883af97316" +
+					"fe1506873fc157e570eacbfd222868d14234101966afb6bf9940829253a953ada89fc756" +
+					"b6a849f70acb9838e69faa50bba75e3e89c2adb57e86d088ab9b04a28e670709172243ec" +
+					"5e0008a5ceaf3f8722f487302596ffd755ad1b82a49c34b3469515b46aa290cd86ee38ea" +
+					"7a9be3f103610335b531cca333ddfe32b14510f4b07ef95fc6684e8c454a92c10dbb5d59" +
+					"c7a7c63fb305fe881967d99e669eb632840582560bb403431d40f75a4954908482278292" +
+					"821f4ea91e42e78fa48caee3c836146dcfd738d117e92e9a15137d28e8e6a4b4622650cb" +
+					"413504cb3a335d44beec5746c1c294b1e8cb99cb608d928f8ce3563632c521f23d13c61a" +
+					"8f61c01df8c96c7360db4f3c68aa5d2fdd342a62ff3459c116389421ab43e8584c45882b" +
+					"50e6e4e96db6f0b8fde890d5dbfadcd88690b449e64240ddb2023747f308363e301aa777" +
+					"57169fc6150628d5920b5aa1ab1c8cbf44cb00e025d7879d72b479e3af5311c785725590" +
+					"da9c89b9fc3b8450769554eb44d203eba2bbaef9cad2237011c2ea44eff00f299a48ffe2" +
+					"8ca93ddf85f76608242ef8d6cc24610a1e2078fcac4f9385c314905ecaa82e553916d94d" +
+					"1a7c1ec652aa08897083daa2ebb1775fbc471ae27777d7904ea9f1b92bcac3d8a3158426" +
+					"087b645b1108f0d65fec93789c053743ca14fd63d05e98b652df2b9c2ff9ce05f1940703" +
+					"ffb273f80e0e2732eca9960d981b4cfd3b7bb8045b3c3830546b9dd8db0d215820000000" +
+					"0000000000000000000000000000000000000000000000000000000000"),
+			want: &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				ID:        mustHexToBytes("b8969ab4b37da9f0684e42647eb8a0be8b5b661ebf5d76f0583bf5b8d3a8059a"),
+				Params: map[any]any{
+					KeyLabelAKPPub: mustHexToBytes(
+						"ba71f9f64e11baeb58fa9c6fbb6e14e61f18643dab495b47539" +
+							"a9166ca0198131c44f826bbd56e34e55db5e5e2d733485e39ea260fc6000c5ea4ba80d34" +
+							"55cde53b46f34482aedfd5450fc2e1ba4f25d15f9c144242fb39bb52287189030c50498e" +
+							"1717b7c758b190a6748ea9aa3f7acaaf2c7cb526ed717c9f79aeb84214fa5cd8ded92a0c" +
+							"3fa1558810f12c7050a367708d196cd24e5af974904aed8e4ce8872e8696b0b7bca50e45" +
+							"2cd7d30ea9a4adac0311d672c6bde8496240b07431463708895cd9bafc31632d73976493" +
+							"88fdafcbf7d305a3de9a495eca7433a8f83ba0f0b25c413c6e39c96eb7d691b34d37ce37" +
+							"f1eead1cf217e25ef34eecf3f7c60f84b8edfdde8405d4f832576c61ef98e0a2f28da187" +
+							"700953924f686b94614705bcf53d33fedd4348edddbdf28b5065e1f20775043e85cf931f" +
+							"829179363a1a7e7404a838ec00086b0976386fe637c98244757e3f769ddd4467471bfad6" +
+							"70f9a05f8246ee50a7b1eaf87fc4069c3ae2aa2033258117792f0bcd49e083fd1bc7496a" +
+							"bff29cc94e4868b21214ed316525399a610fbdd4a80e7c80715f29578e2a84bb40bdddbd" +
+							"9f47a11b6e7da118a1b658d359e8aef55eb46b5376b5b655979984a922beebfc59bcd600" +
+							"d5309dccd72dbf0787db8ba757b537c1eafd5c0f50ea4bc9583549e2829a42c28cac248c" +
+							"96d78124c47159b18aedd754aba17b19d430fb78f633ea9d26f54a9bd50f8d8f6b73594f" +
+							"828976e7ea09c53bbb9f11a56c9507fb89b9a5ebc037a37267a95f85b8d64ca97192b10a" +
+							"66f417b3f61fe9ca57130a48fd925eae2ab5502d571c8a51903c1d398f4c1f76a7e11743" +
+							"976afdbc697f23094a3cd761ff9685de32e09fb3c28add453490300bc7c89dc017800960" +
+							"71722945775f264e1b0623bcf4619c712c838761205d87691b75ef360196cbb9e9b92a0d" +
+							"4c4ed62326e5024d77510b8ee2c7426cc22eae209dc9f13bde6bf08f5e7181bd3b459450" +
+							"b451a51539a715c21d67dd330eb5970db00d9edbfb2822b036fa13bafeb86d8dc78866e3" +
+							"f8d43e53d78cca5595a6faf886b5dc112f1cf4adcfa875800d90b48883af97316fe15068" +
+							"73fc157e570eacbfd222868d14234101966afb6bf9940829253a953ada89fc756b6a849f" +
+							"70acb9838e69faa50bba75e3e89c2adb57e86d088ab9b04a28e670709172243ec5e0008a" +
+							"5ceaf3f8722f487302596ffd755ad1b82a49c34b3469515b46aa290cd86ee38ea7a9be3f" +
+							"103610335b531cca333ddfe32b14510f4b07ef95fc6684e8c454a92c10dbb5d59c7a7c63" +
+							"fb305fe881967d99e669eb632840582560bb403431d40f75a4954908482278292821f4ea" +
+							"91e42e78fa48caee3c836146dcfd738d117e92e9a15137d28e8e6a4b4622650cb413504c" +
+							"b3a335d44beec5746c1c294b1e8cb99cb608d928f8ce3563632c521f23d13c61a8f61c01" +
+							"df8c96c7360db4f3c68aa5d2fdd342a62ff3459c116389421ab43e8584c45882b50e6e4e" +
+							"96db6f0b8fde890d5dbfadcd88690b449e64240ddb2023747f308363e301aa77757169fc" +
+							"6150628d5920b5aa1ab1c8cbf44cb00e025d7879d72b479e3af5311c785725590da9c89b" +
+							"9fc3b8450769554eb44d203eba2bbaef9cad2237011c2ea44eff00f299a48ffe28ca93dd" +
+							"f85f76608242ef8d6cc24610a1e2078fcac4f9385c314905ecaa82e553916d94d1a7c1ec" +
+							"652aa08897083daa2ebb1775fbc471ae27777d7904ea9f1b92bcac3d8a3158426087b645" +
+							"b1108f0d65fec93789c053743ca14fd63d05e98b652df2b9c2ff9ce05f1940703ffb273f" +
+							"80e0e2732eca9960d981b4cfd3b7bb8045b3c3830546b9dd8db0d"),
+					KeyLabelAKPPriv: mustHexToBytes("0000000000000000000000000000000000000000000000000000000000000000"),
 				},
 			},
 		},
@@ -1189,6 +1280,18 @@ func TestKey_SignRoundtrip(t *testing.T) {
 				_, priv, err := ed25519.GenerateKey(rand.Reader)
 				return priv, err
 			},
+		}, {
+			"ML-DSA-44", func() (crypto.PrivateKey, error) {
+				return mldsa.GenerateKey(mldsa.MLDSA44())
+			},
+		}, {
+			"ML-DSA-65", func() (crypto.PrivateKey, error) {
+				return mldsa.GenerateKey(mldsa.MLDSA65())
+			},
+		}, {
+			"ML-DSA-87", func() (crypto.PrivateKey, error) {
+				return mldsa.GenerateKey(mldsa.MLDSA87())
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -1319,6 +1422,7 @@ func TestKey_AlgorithmOrDefault(t *testing.T) {
 func TestNewKeyFromPrivate(t *testing.T) {
 	x, y, d := newEC2(t, elliptic.P256())
 	okpx, okpd := newEd25519(t)
+	mldsaPub, mldsaPriv := newMLDSA44(t)
 	tests := []struct {
 		name    string
 		k       crypto.PrivateKey
@@ -1359,6 +1463,16 @@ func TestNewKeyFromPrivate(t *testing.T) {
 			nil,
 			ErrInvalidPrivKey.Error(),
 		},
+		{
+			"ML-DSA-44", mustMLDSAPrivateKey(t, mldsa.MLDSA44(), mldsaPriv),
+			&Key{
+				Algorithm: AlgorithmMLDSA44, Type: KeyTypeAKP,
+				Params: map[any]any{
+					KeyLabelAKPPub:  mldsaPub,
+					KeyLabelAKPPriv: mldsaPriv,
+				}},
+			"",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1377,6 +1491,7 @@ func TestNewKeyFromPrivate(t *testing.T) {
 func TestNewKeyFromPublic(t *testing.T) {
 	ecx, ecy, _ := newEC2(t, elliptic.P256())
 	okpx, _ := newEd25519(t)
+	mldsaPub, _ := newMLDSA44(t)
 	tests := []struct {
 		name    string
 		k       crypto.PublicKey
@@ -1417,6 +1532,15 @@ func TestNewKeyFromPublic(t *testing.T) {
 			"invalid key", ed25519.PrivateKey{1, 2, 3, 1, 2, 3},
 			nil,
 			ErrInvalidPubKey.Error(),
+		},
+		{
+			"ML-DSA-44", mustMLDSAPublicKey(t, mldsa.MLDSA44(), mldsaPub),
+			&Key{
+				Algorithm: AlgorithmMLDSA44, Type: KeyTypeAKP,
+				Params: map[any]any{
+					KeyLabelAKPPub: mldsaPub,
+				}},
+			"",
 		},
 	}
 	for _, tt := range tests {
@@ -1607,6 +1731,8 @@ func TestKey_PrivateKey(t *testing.T) {
 	ec256x, ec256y, ec256d := newEC2(t, elliptic.P256())
 	ec384x, ec384y, ec384d := newEC2(t, elliptic.P384())
 	ec521x, ec521y, ec521d := newEC2(t, elliptic.P521())
+	mldsaPub, mldsaPriv := newMLDSA44(t)
+
 	okpx, okpd := newEd25519(t)
 	tests := []struct {
 		name    string
@@ -1694,10 +1820,10 @@ func TestKey_PrivateKey(t *testing.T) {
 			"",
 		}, {
 			"unknown key type", &Key{
-				Type: KeyType(7),
+				Type: KeyType(42),
 			},
 			nil,
-			`unexpected key type "unknown key type value 7"`,
+			`unexpected key type "unknown key type value 42"`,
 		}, {
 			"OKP unknown curve", &Key{
 				Type: KeyTypeOKP,
@@ -1800,6 +1926,45 @@ func TestKey_PrivateKey(t *testing.T) {
 			},
 			nil,
 			errCoordSizeMismatch.Error(),
+		}, {
+			"ML-DSA-44", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params: map[any]any{
+					KeyLabelAKPPub:  mldsaPub,
+					KeyLabelAKPPriv: mldsaPriv,
+				},
+			},
+			mustMLDSAPrivateKey(t, mldsa.MLDSA44(), mldsaPriv), "",
+		}, {
+			"ML-DSA-44 missing pub", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params: map[any]any{
+					KeyLabelAKPPriv: mldsaPriv,
+				},
+			},
+			nil, "invalid key: required parameters missing",
+		}, {
+			"ML-DSA-44 wrong priv size", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params: map[any]any{
+					KeyLabelAKPPub:  mldsaPub,
+					KeyLabelAKPPriv: mldsaPriv[:24],
+				},
+			},
+			nil, "invalid private key",
+		}, {
+			"ML-DSA-44 wrong algorithm", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA65,
+				Params: map[any]any{
+					KeyLabelAKPPub:  mldsaPub,
+					KeyLabelAKPPriv: mldsaPriv,
+				},
+			},
+			nil, "invalid public key",
 		},
 	}
 	for _, tt := range tests {
@@ -1820,6 +1985,8 @@ func TestKey_PublicKey(t *testing.T) {
 	ec256x, ec256y, _ := newEC2(t, elliptic.P256())
 	ec384x, ec384y, _ := newEC2(t, elliptic.P384())
 	ec521x, ec521y, _ := newEC2(t, elliptic.P521())
+	mldsaPub, _ := newMLDSA44(t)
+
 	okpx, _ := newEd25519(t)
 	tests := []struct {
 		name    string
@@ -1883,10 +2050,10 @@ func TestKey_PublicKey(t *testing.T) {
 			"",
 		}, {
 			"unknown key type", &Key{
-				Type: KeyType(7),
+				Type: KeyType(42),
 			},
 			nil,
-			`unexpected key type "unknown key type value 7"`,
+			`unexpected key type "unknown key type value 42"`,
 		}, {
 			"invalid key type", &Key{
 				Type: KeyTypeReserved,
@@ -1943,6 +2110,48 @@ func TestKey_PublicKey(t *testing.T) {
 			},
 			nil,
 			`unsupported curve "unknown curve value 70" for key type EC2`,
+		}, {
+			"ML-DSA-44", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params: map[any]any{
+					KeyLabelAKPPub: mldsaPub,
+				},
+			},
+			mustMLDSAPublicKey(t, mldsa.MLDSA44(), mldsaPub), "",
+		}, {
+			"ML-DSA-44 wrong algorithm", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA65,
+				Params: map[any]any{
+					KeyLabelAKPPub: mldsaPub,
+				},
+			},
+			nil, "invalid public key",
+		}, {
+			"ML-DSA-44 wrong key length", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params: map[any]any{
+					KeyLabelAKPPub: mldsaPub[:45],
+				},
+			},
+			nil, "invalid public key",
+		}, {
+			"ML-DSA-44 missing pub", &Key{
+				Type:      KeyTypeAKP,
+				Algorithm: AlgorithmMLDSA44,
+				Params:    map[any]any{},
+			},
+			nil, "invalid key: required parameters missing",
+		}, {
+			"ML-DSA-44 missing algorithm", &Key{
+				Type: KeyTypeAKP,
+				Params: map[any]any{
+					KeyLabelAKPPub: mldsaPub,
+				},
+			},
+			nil, "invalid algorithm",
 		},
 	}
 	for _, tt := range tests {
@@ -1968,6 +2177,7 @@ func TestKeyType_String(t *testing.T) {
 		{KeyTypeOKP, "OKP"},
 		{KeyTypeEC2, "EC2"},
 		{KeyTypeSymmetric, "Symmetric"},
+		{KeyTypeAKP, "AKP"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -2067,6 +2277,16 @@ func newEC2(t *testing.T, crv elliptic.Curve) (x, y, d []byte) {
 	return x, y, d
 }
 
+func newMLDSA44(t *testing.T) (pub, priv []byte) {
+	t.Helper()
+	privKey, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return privKey.PublicKey().Bytes(), privKey.Bytes()
+}
+
 func mustECDSAPublicKey(t *testing.T, crv elliptic.Curve, x, y []byte) *ecdsa.PublicKey {
 	t.Helper()
 	pub, err := ecdsa.ParseUncompressedPublicKey(crv, uncompressedPoint(x, y))
@@ -2083,4 +2303,23 @@ func mustECDSAPrivateKey(t *testing.T, crv elliptic.Curve, d []byte) *ecdsa.Priv
 		t.Fatal(err)
 	}
 	return priv
+}
+
+func mustMLDSAPublicKey(t *testing.T, params mldsa.Parameters, pub []byte) *mldsa.PublicKey {
+	t.Helper()
+	pubKey, err := mldsa.NewPublicKey(params, pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pubKey
+}
+
+func mustMLDSAPrivateKey(t *testing.T, params mldsa.Parameters, priv []byte) *mldsa.PrivateKey {
+	t.Helper()
+	privKey, err := mldsa.NewPrivateKey(params, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return privKey
 }

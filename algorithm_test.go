@@ -39,7 +39,10 @@ func TestAlgorithm_String(t *testing.T) {
 		{AlgorithmECDHSSA128KW, "ECDH-SS + A128KW"},
 		{AlgorithmECDHSSA192KW, "ECDH-SS + A192KW"},
 		{AlgorithmECDHSSA256KW, "ECDH-SS + A256KW"},
-		{7, "Algorithm(7)"},
+		{AlgorithmMLDSA44, "ML-DSA-44"},
+		{AlgorithmMLDSA65, "ML-DSA-65"},
+		{AlgorithmMLDSA87, "ML-DSA-87"},
+		{42, "Algorithm(42)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.want, func(t *testing.T) {
@@ -69,7 +72,11 @@ func TestAlgorithm_hashFunc(t *testing.T) {
 		{AlgorithmSHA256, crypto.SHA256},
 		{AlgorithmSHA384, crypto.SHA384},
 		{AlgorithmSHA512, crypto.SHA512},
-		{7, 0},
+		// algorithm is chosen by crypto/mldsa and not configurable
+		{AlgorithmMLDSA44, 0},
+		{AlgorithmMLDSA65, 0},
+		{AlgorithmMLDSA87, 0},
+		{42, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.alg.String(), func(t *testing.T) {
@@ -146,6 +153,21 @@ func TestAlgorithm_computeHash(t *testing.T) {
 		{
 			name:    "Ed25519",
 			alg:     AlgorithmEdDSA,
+			wantErr: ErrUnavailableHashFunc,
+		},
+		{
+			name:    "ML-DSA-44",
+			alg:     AlgorithmMLDSA44,
+			wantErr: ErrUnavailableHashFunc,
+		},
+		{
+			name:    "ML-DSA-65",
+			alg:     AlgorithmMLDSA65,
+			wantErr: ErrUnavailableHashFunc,
+		},
+		{
+			name:    "ML-DSA-87",
+			alg:     AlgorithmMLDSA87,
 			wantErr: ErrUnavailableHashFunc,
 		},
 		{

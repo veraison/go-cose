@@ -1,5 +1,5 @@
-//go:build go1.18
-// +build go1.18
+//go:build go1.27
+// +build go1.27
 
 package cose_test
 
@@ -9,6 +9,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
@@ -183,6 +184,12 @@ func newSignerWithEphemeralKey(alg cose.Algorithm) (sv signVerifier, err error) 
 		key, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	case cose.AlgorithmEdDSA:
 		_, key, err = ed25519.GenerateKey(rand.Reader)
+	case cose.AlgorithmMLDSA44:
+		key, err = mldsa.GenerateKey(mldsa.MLDSA44())
+	case cose.AlgorithmMLDSA65:
+		key, err = mldsa.GenerateKey(mldsa.MLDSA65())
+	case cose.AlgorithmMLDSA87:
+		key, err = mldsa.GenerateKey(mldsa.MLDSA87())
 	default:
 		err = cose.ErrAlgorithmNotSupported
 	}
