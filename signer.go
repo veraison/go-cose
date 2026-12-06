@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -43,14 +44,14 @@ type DigestSigner interface {
 // the [crypto.Signer] interface for better performance.
 //
 // All signing keys implementing [crypto.Signer] with `Public()` returning a
-// public key of type [*rsa.PublicKey], [*ecdsa.PublicKey], or
-// [ed25519.PublicKey] are accepted.
+// public key of type [*rsa.PublicKey], [*ecdsa.PublicKey], [ed25519.PublicKey]
+// or [*mldsa.PublicKey] are accepted.
 //
 // The returned signer for rsa and ecdsa keys also implements
 // [cose.DigestSigner].
 //
-// Note: [*rsa.PrivateKey], [*ecdsa.PrivateKey], and [ed25519.PrivateKey]
-// implement [crypto.Signer].
+// Note: [*rsa.PrivateKey], [*ecdsa.PrivateKey], [ed25519.PrivateKey], and
+// [*mldsa.PrivateKey] implement [crypto.Signer].
 func NewSigner(alg Algorithm, key crypto.Signer) (Signer, error) {
 	var errReason string
 	switch alg {
@@ -90,6 +91,18 @@ func NewSigner(alg Algorithm, key crypto.Signer) (Signer, error) {
 			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
 		}
 		return &ed25519Signer{
+			key: key,
+		}, nil
+	case AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87:
+		vk, ok := key.Public().(*mldsa.PublicKey)
+		if !ok {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
+		}
+		if parameters, ok := algToMLDSAParameters(alg); !ok || vk.Parameters() != parameters {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPrivKey)
+		}
+		return &mldsaSigner{
+			alg: alg,
 			key: key,
 		}, nil
 	case AlgorithmReserved:
