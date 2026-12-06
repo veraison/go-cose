@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -82,6 +83,20 @@ func NewVerifier(alg Algorithm, key crypto.PublicKey) (Verifier, error) {
 		}
 		return &ed25519Verifier{
 			key: vk,
+		}, nil
+	case AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87:
+		mk, ok := key.(*mldsa.PublicKey)
+		if !ok {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
+		}
+
+		if parameters, ok := algToMLDSAParameters(alg); !ok || mk.Parameters() != parameters {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
+		}
+
+		return &mldsaVerifier{
+			alg: alg,
+			key: mk,
 		}, nil
 	case AlgorithmReserved:
 		errReason = "can't be implemented"

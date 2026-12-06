@@ -3,6 +3,7 @@ package cose
 import (
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"reflect"
@@ -25,11 +26,17 @@ func TestNewVerifier(t *testing.T) {
 		rsaKeyLowEntropy = &key.PublicKey
 	}
 
+	// ML-DSA key
+	mldsa44Key, err := mldsa.GenerateKey(mldsa.MLDSA44())
+	if err != nil {
+		t.Fatalf("mldsa.GenerateKey() error = %v", err)
+	}
+	mldsa44KeyPub := mldsa44Key.Public().(*mldsa.PublicKey)
+
 	// craft an EC public key with a curve not supported by crypto/ecdh
 	ecdsaKeyUnsupportedCurve := &ecdsa.PublicKey{
 		Curve: ecdsaKey.Params(),
 	}
-
 	// run tests
 	tests := []struct {
 		name    string
@@ -108,6 +115,21 @@ func TestNewVerifier(t *testing.T) {
 			alg:     AlgorithmES256,
 			key:     ecdsaKeyUnsupportedCurve,
 			wantErr: "ES256: invalid public key: ecdsa: unsupported curve by crypto/ecdh",
+		},
+		{
+			name: "ML-DSA verifier",
+			alg:  AlgorithmMLDSA44,
+			key:  mldsa44KeyPub,
+			want: &mldsaVerifier{
+				alg: AlgorithmMLDSA44,
+				key: mldsa44KeyPub,
+			},
+		},
+		{
+			name:    "ML-DSA wrong algorithm",
+			alg:     AlgorithmMLDSA87,
+			key:     mldsa44Key,
+			wantErr: "ML-DSA-87: invalid public key",
 		},
 	}
 	for _, tt := range tests {

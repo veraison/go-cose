@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"errors"
 	"fmt"
@@ -90,6 +91,18 @@ func NewSigner(alg Algorithm, key crypto.Signer) (Signer, error) {
 			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
 		}
 		return &ed25519Signer{
+			key: key,
+		}, nil
+	case AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87:
+		vk, ok := key.Public().(*mldsa.PublicKey)
+		if !ok {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
+		}
+		if parameters, ok := algToMLDSAParameters(alg); !ok || vk.Parameters() != parameters {
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPrivKey)
+		}
+		return &mldsaSigner{
+			alg: alg,
 			key: key,
 		}, nil
 	case AlgorithmReserved:
