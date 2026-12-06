@@ -504,6 +504,9 @@ func ExampleDigestSigner() {
 	payload := []byte("hello world")
 	digested := sha512.Sum512(payload)
 	sig, err := digestSigner.SignDigest(rand.Reader, digested[:])
+	if err != nil {
+		panic(err)
+	}
 
 	fmt.Println("digest signed")
 	_ = sig // further process on sig
@@ -531,7 +534,9 @@ func ExampleCountersignature() {
 	signer, _ := cose.NewSigner(cose.AlgorithmES512, privateKey)
 
 	// sign message
-	msgToSign.Sign(rand.Reader, nil, signer)
+	if err := msgToSign.Sign(rand.Reader, nil, signer); err != nil {
+		panic(err)
+	}
 
 	// create a countersignature holder for the message
 	msgCountersig := cose.NewCountersignature()

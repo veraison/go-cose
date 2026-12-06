@@ -3,6 +3,7 @@ package cose
 import (
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"strings"
 
@@ -388,15 +389,15 @@ type Headers struct {
 
 // marshal encoded both headers.
 // It returns RawProtected and RawUnprotected if those are set.
-func (h *Headers) marshal() (cbor.RawMessage, cbor.RawMessage, error) {
+func (h *Headers) marshal() (protected, unprotected cbor.RawMessage, err error) {
 	if err := h.ensureIV(); err != nil {
 		return nil, nil, err
 	}
-	protected, err := h.MarshalProtected()
+	protected, err = h.MarshalProtected()
 	if err != nil {
 		return nil, nil, err
 	}
-	unprotected, err := h.MarshalUnprotected()
+	unprotected, err = h.MarshalUnprotected()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -507,7 +508,7 @@ func hasLabel(h map[any]any, label any) bool {
 }
 
 // validateHeaderParameters validates all headers conform to the spec.
-func validateHeaderParameters(h map[any]any, protected bool) error {
+func validateHeaderParameters(h map[any]any, protected bool) error { //nolint:gocyclo
 	existing := make(map[any]struct{}, len(h))
 	for label, value := range h {
 		// Validate that all header labels are integers or strings.
@@ -547,7 +548,7 @@ func validateHeaderParameters(h map[any]any, protected bool) error {
 			}
 			if isTstr {
 				v := value.(string)
-				if len(v) == 0 {
+				if v == "" {
 					return errors.New("header parameter: type: require non-empty string")
 				}
 				if v[0] == ' ' || v[len(v)-1] == ' ' {
@@ -566,7 +567,7 @@ func validateHeaderParameters(h map[any]any, protected bool) error {
 			}
 			if isTstr {
 				v := value.(string)
-				if len(v) == 0 {
+				if v == "" {
 					return errors.New("header parameter: content type: require non-empty string")
 				}
 				if v[0] == ' ' || v[len(v)-1] == ' ' {
@@ -687,8 +688,11 @@ func normalizeLabel(label any) (any, bool) {
 	case int32:
 		label = int64(v)
 	case int64:
-		label = int64(v)
+		// no conversion
 	case uint:
+		if uint64(v) > math.MaxInt64 {
+			return nil, false
+		}
 		label = int64(v)
 	case uint8:
 		label = int64(v)
@@ -697,6 +701,9 @@ func normalizeLabel(label any) (any, bool) {
 	case uint32:
 		label = int64(v)
 	case uint64:
+		if v > math.MaxInt64 {
+			return nil, false
+		}
 		label = int64(v)
 	case string:
 		// no conversion

@@ -493,7 +493,9 @@ func (m *Sign1Message) VerifyWithX5Chain(external []byte, anchors TrustAnchors, 
 // COSE_Sign1 message. Parameters match [Sign1Message.VerifyWithX5Chain]:
 // external is optional AAD, anchors is required trust/CRL configuration, and
 // opts is optional verification options.
-func (m *UntaggedSign1Message) VerifyWithX5Chain(external []byte, anchors TrustAnchors, opts *X5ChainVerifyOptions) ([]*x509.Certificate, error) {
+func (m *UntaggedSign1Message) VerifyWithX5Chain(
+	external []byte, anchors TrustAnchors, opts *X5ChainVerifyOptions,
+) ([]*x509.Certificate, error) {
 	return (*Sign1Message)(m).VerifyWithX5Chain(external, anchors, opts)
 }
 
@@ -1207,7 +1209,7 @@ func parseDEROrPEM[T any](
 		return nil
 	}
 
-	if bytes.Index(data, []byte(pemBegin)) < 0 {
+	if !bytes.Contains(data, []byte(pemBegin)) {
 		return apply(data)
 	}
 

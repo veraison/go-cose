@@ -199,7 +199,7 @@ func testSign1(t *testing.T, tc *TestCase, deterministic bool) {
 
 func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
 	alg := mustNameToAlg(tc.Alg)
-	
+
 	// Special handling for OKP keys
 	if tc.Key["kty"] == "OKP" {
 		switch tc.Key["crv"] {
@@ -209,7 +209,7 @@ func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
 			if err != nil {
 				return nil, nil, err
 			}
-			
+
 			var signer cose.Signer
 			if private {
 				signer, err = cose.NewSigner(alg, privateKeySigner)
@@ -217,7 +217,7 @@ func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
 					return nil, nil, err
 				}
 			}
-			
+
 			verifier, err := cose.NewVerifier(alg, verifierKey)
 			if err != nil {
 				return nil, nil, err
@@ -230,7 +230,7 @@ func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
 			return nil, nil, errors.New("unsupported OKP curve: " + tc.Key["crv"])
 		}
 	}
-	
+
 	// Original implementation for RSA and EC keys
 	pkey, err := getKey(tc.Key, private)
 	if err != nil {
@@ -260,10 +260,9 @@ func getKey(key Key, private bool) (crypto.Signer, error) {
 			pkey.D = mustBase64ToBigInt(key["d"])
 			pkey.Primes = []*big.Int{mustBase64ToBigInt(key["p"]), mustBase64ToBigInt(key["q"])}
 			pkey.Precomputed = rsa.PrecomputedValues{
-				Dp:        mustBase64ToBigInt(key["dp"]),
-				Dq:        mustBase64ToBigInt(key["dq"]),
-				Qinv:      mustBase64ToBigInt(key["qi"]),
-				CRTValues: make([]rsa.CRTValue, 0),
+				Dp:   mustBase64ToBigInt(key["dp"]),
+				Dq:   mustBase64ToBigInt(key["dq"]),
+				Qinv: mustBase64ToBigInt(key["qi"]),
 			}
 		}
 		return pkey, nil
@@ -281,17 +280,17 @@ func getKey(key Key, private bool) (crypto.Signer, error) {
 		default:
 			return nil, errors.New("unsupported EC curve: " + key["crv"])
 		}
-		pkey := &ecdsa.PrivateKey{
-			PublicKey: ecdsa.PublicKey{
-				X:     mustBase64ToBigInt(key["x"]),
-				Y:     mustBase64ToBigInt(key["y"]),
-				Curve: c,
-			},
-		}
 		if private {
-			pkey.D = mustBase64ToBigInt(key["d"])
+			return ecdsa.ParseRawPrivateKey(c, mustBase64ToBytes(key["d"]))
 		}
-		return pkey, nil
+		point := append([]byte{0x04}, mustBase64ToBytes(key["x"])...)
+		point = append(point, mustBase64ToBytes(key["y"])...)
+		pub, err := ecdsa.ParseUncompressedPublicKey(c, point)
+		if err != nil {
+			return nil, err
+		}
+		// only the public part is used when private is false
+		return &ecdsa.PrivateKey{PublicKey: *pub}, nil
 	case "OKP":
 		// Only Ed25519 is supported for now
 		switch key["crv"] {
@@ -375,16 +374,16 @@ func createEd25519Key(key Key, private bool) (ed25519.PublicKey, crypto.Signer, 
 	if len(publicKey) != ed25519.PublicKeySize {
 		return nil, nil, errors.New("invalid Ed25519 public key size")
 	}
-	
+
 	if !private {
 		return ed25519.PublicKey(publicKey), nil, nil
 	}
-	
+
 	privateKey := mustBase64ToBytes(key["d"])
 	if len(privateKey) != ed25519.SeedSize {
 		return nil, nil, errors.New("invalid Ed25519 private key size")
 	}
-	
+
 	fullPrivateKey := ed25519.NewKeyFromSeed(privateKey)
 	publicKeyFromPrivate := fullPrivateKey.Public().(ed25519.PublicKey)
 	return publicKeyFromPrivate, fullPrivateKey, nil
