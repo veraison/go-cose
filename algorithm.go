@@ -123,6 +123,9 @@ const AlgorithmReserved Algorithm = 0
 // RFC 8152 section 16.4: https://datatracker.ietf.org/doc/html/rfc8152#section-16.4
 type Algorithm int64
 
+// reservedName is the name of the reserved value of the COSE registries.
+const reservedName = "Reserved"
+
 // String returns the name of the algorithm
 func (a Algorithm) String() string {
 	switch a {
@@ -169,7 +172,7 @@ func (a Algorithm) String() string {
 	case AlgorithmECDHSSA256KW:
 		return "ECDH-SS + A256KW"
 	case AlgorithmReserved:
-		return "Reserved"
+		return reservedName
 	case AlgorithmSHA256:
 		return "SHA-256"
 	case AlgorithmSHA384:

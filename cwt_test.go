@@ -16,12 +16,16 @@ func ExampleCWTClaims() {
 	msgToSign.Payload = []byte("hello world")
 	msgToSign.Headers.Protected.SetAlgorithm(cose.AlgorithmES512)
 
-	msgToSign.Headers.Protected.SetType("application/cwt")
+	if _, err := msgToSign.Headers.Protected.SetType("application/cwt"); err != nil {
+		panic(err)
+	}
 	claims := cose.CWTClaims{
 		cose.CWTClaimIssuer:  "issuer.example",
 		cose.CWTClaimSubject: "subject.example",
 	}
-	msgToSign.Headers.Protected.SetCWTClaims(claims)
+	if _, err := msgToSign.Headers.Protected.SetCWTClaims(claims); err != nil {
+		panic(err)
+	}
 
 	msgToSign.Headers.Unprotected[cose.HeaderLabelKeyID] = []byte("1")
 

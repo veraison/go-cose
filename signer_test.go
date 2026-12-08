@@ -165,7 +165,7 @@ func (m *mockSigner) Algorithm() Algorithm {
 	return algorithmMock
 }
 
-func (m *mockSigner) Sign(rand io.Reader, content []byte) ([]byte, error) {
+func (m *mockSigner) Sign(_ io.Reader, content []byte) ([]byte, error) {
 	sigHex, ok := m.m[hex.EncodeToString(content)]
 	if !ok {
 		m.t.Fatalf("mockSigner: not setup: %v", content)

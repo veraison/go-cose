@@ -246,7 +246,7 @@ type ecdsaBadCryptoSigner struct {
 	err       error
 }
 
-func (s *ecdsaBadCryptoSigner) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) (signature []byte, err error) {
+func (s *ecdsaBadCryptoSigner) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) (signature []byte, err error) {
 	return s.signature, s.err
 }
 
