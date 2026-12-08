@@ -1,0 +1,10 @@
+# cover.out is generated during make coverage
+profile: cover.out
+
+threshold:
+  package: 84.8
+  total: 94.0
+
+exclude:
+  paths:
+    - ^arc # commandline tooling has no tests
