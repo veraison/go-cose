@@ -1,0 +1,23 @@
+name: coverage
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
+
+jobs:
+  cover:
+    uses: veraison/ci/.github/workflows/go-cover.yml@main
+    with:
+      go-version: '1.27'
+      cover-command: 'make coverage'
+      check-tests: false
+      check-coverage: false
