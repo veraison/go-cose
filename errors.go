@@ -21,6 +21,7 @@ var (
 	ErrOpNotSupported        = errors.New("key_op not supported by key")
 	ErrEC2NoPub              = errors.New("cannot create PublicKey from EC2 key: missing x or y")
 	ErrOKPNoPub              = errors.New("cannot create PublicKey from OKP key: missing x")
+	ErrAKPNoPub              = errors.New("cannot create PublicKey from AKP key")
 
 	// x5chain verification errors. Callers may use errors.Is to branch on policy.
 	ErrX5ChainNoTrust    = errors.New("x5chain: no trust anchors")

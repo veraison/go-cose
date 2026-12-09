@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"errors"
 	"fmt"
 	"reflect"
@@ -24,6 +25,9 @@ const (
 	KeyLabelEC2D     int64 = -4
 
 	KeyLabelSymmetricK int64 = -1
+
+	KeyLabelAKPPub  int64 = -1
+	KeyLabelAKPPriv int64 = -2
 )
 
 const (
@@ -145,6 +149,7 @@ const (
 	KeyTypeOKP       KeyType = 1
 	KeyTypeEC2       KeyType = 2
 	KeyTypeSymmetric KeyType = 4
+	KeyTypeAKP       KeyType = 7 // RFC 9964.
 )
 
 // String returns a string representation of the KeyType. Note does not
@@ -158,6 +163,8 @@ func (kt KeyType) String() string {
 		return "EC2"
 	case KeyTypeSymmetric:
 		return "Symmetric"
+	case KeyTypeAKP:
+		return "AKP"
 	case KeyTypeReserved:
 		return reservedName
 	default:
@@ -399,6 +406,32 @@ func (key *Key) Symmetric() (k []byte) {
 	return
 }
 
+func NewKeyAKP(alg Algorithm, pub, priv []byte) (*Key, error) {
+	key := &Key{
+		Type:      KeyTypeAKP,
+		Algorithm: alg,
+		Params:    make(map[any]any),
+	}
+	if pub != nil {
+		key.Params[KeyLabelAKPPub] = pub
+	}
+
+	if priv != nil {
+		key.Params[KeyLabelAKPPriv] = priv
+	}
+
+	if err := key.validate(KeyOpReserved); err != nil {
+		return nil, err
+	}
+	return key, nil
+}
+
+func (key *Key) AKP() (pub, priv []byte) {
+	pub, _ = key.ParamBytes(KeyLabelAKPPub)
+	priv, _ = key.ParamBytes(KeyLabelAKPPriv)
+	return
+}
+
 // NewKeyFromPublic returns a Key created using the provided [crypto.PublicKey].
 // Supported key formats are: [*ecdsa.PublicKey] and [ed25519.PublicKey].
 func NewKeyFromPublic(pub crypto.PublicKey) (*Key, error) {
@@ -418,6 +451,12 @@ func NewKeyFromPublic(pub crypto.PublicKey) (*Key, error) {
 		return NewKeyEC2(alg, x, y, nil)
 	case ed25519.PublicKey:
 		return NewKeyOKP(AlgorithmEdDSA, []byte(vk), nil)
+	case *mldsa.PublicKey:
+		alg := algorithmFromMLDSAParameters(vk.Parameters())
+		if alg == AlgorithmReserved {
+			return nil, fmt.Errorf("unsupported parameters: %v", vk.Parameters())
+		}
+		return NewKeyAKP(alg, vk.Bytes(), nil)
 	default:
 		return nil, ErrInvalidPubKey
 	}
@@ -446,6 +485,13 @@ func NewKeyFromPrivate(priv crypto.PrivateKey) (*Key, error) {
 		return NewKeyEC2(alg, x, y, d)
 	case ed25519.PrivateKey:
 		return NewKeyOKP(AlgorithmEdDSA, []byte(sk[32:]), []byte(sk[:32]))
+	case *mldsa.PrivateKey:
+		alg := algorithmFromMLDSAParameters(sk.PublicKey().Parameters())
+		if alg == AlgorithmReserved {
+			return nil, fmt.Errorf("unsupported parameters: %v", sk.PublicKey().Parameters())
+		}
+		return NewKeyAKP(alg, sk.PublicKey().Bytes(), sk.Bytes())
+
 	default:
 		return nil, ErrInvalidPrivKey
 	}
@@ -560,6 +606,31 @@ func (k Key) validate(op KeyOp) error { //nolint:gocyclo // flat switch over key
 		if len(k) == 0 {
 			return errReqParamsMissing
 		}
+	case KeyTypeAKP:
+		pub, priv := k.AKP()
+
+		if k.Algorithm == AlgorithmReserved {
+			return ErrInvalidAlgorithm
+		}
+
+		if pub == nil {
+			return errReqParamsMissing
+		}
+
+		if op == KeyOpSign && priv == nil {
+			return ErrNotPrivKey
+		}
+
+		if size := keySizeAKP(k.Algorithm); size > 0 {
+			if len(pub) != size {
+				return ErrInvalidPubKey
+			}
+		}
+		// Private key must be the seed and 32 bytes RFC9964 Section 4
+		if priv != nil && len(priv) != mldsa.PrivateKeySize {
+			return ErrInvalidPrivKey
+		}
+
 	case KeyTypeReserved:
 		return fmt.Errorf("%w: kty value 0", ErrInvalidKey)
 	default:
@@ -747,6 +818,11 @@ func (k *Key) PublicKey() (crypto.PublicKey, error) {
 	case AlgorithmEdDSA:
 		_, x, _ := k.OKP()
 		return ed25519.PublicKey(x), nil
+	case AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87:
+		pub, _ := k.AKP()
+		parameters, _ := algToMLDSAParameters(alg)
+		return mldsa.NewPublicKey(parameters, pub)
+
 	default:
 		return nil, ErrAlgorithmNotSupported
 	}
@@ -807,6 +883,28 @@ func (k *Key) PrivateKey() (crypto.PrivateKey, error) {
 		copy(buf[32:], x)
 
 		return ed25519.PrivateKey(buf), nil
+	case AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87:
+		pub, priv := k.AKP()
+		parameters, ok := algToMLDSAParameters(alg)
+		if !ok {
+			return nil, ErrAlgorithmNotSupported
+		}
+		pubKey, err := mldsa.NewPublicKey(parameters, pub)
+		if err != nil {
+			return nil, err
+		}
+
+		privKey, err := mldsa.NewPrivateKey(parameters, priv)
+		if err != nil {
+			return nil, err
+		}
+
+		if !bytes.Equal(pubKey.Bytes(), privKey.PublicKey().Bytes()) {
+			return nil, fmt.Errorf("%w: ML-DSA private seed and public key do not match", ErrInvalidPrivKey)
+
+		}
+
+		return privKey, nil
 	default:
 		return nil, ErrAlgorithmNotSupported
 	}
@@ -892,6 +990,11 @@ var curveAlgorithms = map[Curve][]Algorithm{
 	CurveEd448:   {AlgorithmEdDSA},
 }
 
+// supported AKP key type algorithms
+var akpAlgorithms = []Algorithm{
+	AlgorithmMLDSA44, AlgorithmMLDSA65, AlgorithmMLDSA87,
+}
+
 // validateAlgorithm checks that Key.Algorithm is valid for the curve of the
 // key.
 func (k *Key) validateAlgorithm() error {
@@ -901,6 +1004,12 @@ func (k *Key) validateAlgorithm() error {
 		crv, _, _, _ = k.EC2()
 	case KeyTypeOKP:
 		crv, _, _ = k.OKP()
+	case KeyTypeAKP:
+		if !slices.Contains(akpAlgorithms, k.Algorithm) {
+			return fmt.Errorf("algorithm %q not supported for AKP key type",
+				k.Algorithm.String())
+		}
+		return nil
 	default:
 		return fmt.Errorf("algorithm %q not supported for key type %q",
 			k.Algorithm.String(), k.Type.String())
@@ -954,6 +1063,9 @@ func (k *Key) deriveAlgorithm() (Algorithm, error) {
 			return AlgorithmReserved, fmt.Errorf(
 				"unsupported curve %q for key type OKP", crv.String())
 		}
+	case KeyTypeAKP:
+		// passthrough
+		return k.Algorithm, nil
 	default:
 		// Symmetric algorithms are not supported in the current implementation.
 		return AlgorithmReserved, fmt.Errorf("unexpected key type %q", k.Type.String())
@@ -987,6 +1099,19 @@ func algorithmFromEllipticCurve(c elliptic.Curve) Algorithm {
 	}
 }
 
+func algorithmFromMLDSAParameters(params mldsa.Parameters) Algorithm {
+	switch params {
+	case mldsa.MLDSA44():
+		return AlgorithmMLDSA44
+	case mldsa.MLDSA65():
+		return AlgorithmMLDSA65
+	case mldsa.MLDSA87():
+		return AlgorithmMLDSA87
+	default:
+		return AlgorithmReserved
+	}
+}
+
 func keySizeEC2(crv Curve) int {
 	var bitSize int
 	switch crv {
@@ -1015,6 +1140,20 @@ func keySizeOKP(crv Curve) int {
 	case CurveX448:
 		return 56
 
+	default:
+		return 0
+	}
+}
+
+// Returns 0 for non AKP algorithms
+func keySizeAKP(alg Algorithm) int {
+	switch alg {
+	case AlgorithmMLDSA44:
+		return mldsa.MLDSA44PublicKeySize
+	case AlgorithmMLDSA65:
+		return mldsa.MLDSA65PublicKeySize
+	case AlgorithmMLDSA87:
+		return mldsa.MLDSA87PublicKeySize
 	default:
 		return 0
 	}

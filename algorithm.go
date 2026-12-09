@@ -42,6 +42,15 @@ const (
 
 	// PureEdDSA by RFC 8152.
 	AlgorithmEdDSA Algorithm = -8
+
+	// ML-DSA-44 by RFC 9964.
+	AlgorithmMLDSA44 Algorithm = -48
+
+	// ML-DSA-65 by RFC 9964.
+	AlgorithmMLDSA65 Algorithm = -49
+
+	// ML-DSA-65 by RFC 9964.
+	AlgorithmMLDSA87 Algorithm = -50
 )
 
 // Signature algorithms known, but not supported by this library.
@@ -151,6 +160,12 @@ func (a Algorithm) String() string {
 		// As stated in RFC 8152 section 8.2, only the pure EdDSA version is
 		// used for COSE.
 		return "EdDSA"
+	case AlgorithmMLDSA44:
+		return "ML-DSA-44"
+	case AlgorithmMLDSA65:
+		return "ML-DSA-65"
+	case AlgorithmMLDSA87:
+		return "ML-DSA-87"
 	case AlgorithmECDHESHKDF256:
 		return "ECDH-ES + HKDF-256"
 	case AlgorithmECDHESHKDF512:
