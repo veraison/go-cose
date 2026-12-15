@@ -7,6 +7,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Verifier is an interface for public keys to verify COSE signatures.
@@ -66,10 +67,12 @@ func NewVerifier(alg Algorithm, key crypto.PublicKey) (Verifier, error) {
 			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
 		}
 		if _, err := vk.ECDH(); err != nil {
-			if err.Error() == "ecdsa: invalid public key" {
-				return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
+			// The text of crypto/ecdsa errors for invalid points varies across
+			// Go versions; only keep the detail for unsupported curves.
+			if strings.Contains(err.Error(), "unsupported curve") {
+				return nil, fmt.Errorf("%v: %w: %v", alg, ErrInvalidPubKey, err)
 			}
-			return nil, fmt.Errorf("%v: %w: %v", alg, ErrInvalidPubKey, err)
+			return nil, fmt.Errorf("%v: %w", alg, ErrInvalidPubKey)
 		}
 		return &ecdsaVerifier{
 			alg: alg,
