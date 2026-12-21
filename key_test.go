@@ -102,6 +102,7 @@ func TestKey_ParamUint(t *testing.T) {
 			uint16(3): i16(3),
 			4:         i16(-3),
 			uint16(6): u16(3),
+			7:         uint64(7),
 			"foo":     -4,
 			5:         []byte{5},
 		},
@@ -115,6 +116,7 @@ func TestKey_ParamUint(t *testing.T) {
 		{2, 2, true},
 		{uint16(3), 3, true},
 		{uint16(6), 3, true},
+		{7, 7, true},
 		{4, 0, false},
 		{3, 0, false},
 		{5, 0, false},
@@ -153,6 +155,7 @@ func TestKey_ParamString(t *testing.T) {
 		{"2", "bar", true},
 		{3, "", false},
 		{4, "", false},
+		{5, "", false},
 	}
 	for i, tt := range tests {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
@@ -186,6 +189,7 @@ func TestKey_ParamBool(t *testing.T) {
 		{"2", false, true},
 		{3, false, false},
 		{4, false, false},
+		{5, false, false},
 	}
 	for i, tt := range tests {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
@@ -2233,6 +2237,7 @@ func TestKey_Verifier(t *testing.T) {
 
 func TestKey_PrivateKey(t *testing.T) {
 	ec256x, ec256y, ec256d := newEC2(t, elliptic.P256())
+	otherEC256x, otherEC256y, _ := newEC2(t, elliptic.P256())
 	ec384x, ec384y, ec384d := newEC2(t, elliptic.P384())
 	ec521x, ec521y, ec521d := newEC2(t, elliptic.P521())
 	mldsaPub, mldsaPriv := newMLDSA44(t)
@@ -2299,6 +2304,30 @@ func TestKey_PrivateKey(t *testing.T) {
 			nil,
 			"invalid private key: EC2 public coordinates x and y are required",
 		}, {
+			"CurveP256 x and y do not match d", &Key{
+				Type: KeyTypeEC2,
+				Params: map[any]any{
+					KeyLabelEC2Curve: CurveP256,
+					KeyLabelEC2X:     otherEC256x,
+					KeyLabelEC2Y:     otherEC256y,
+					KeyLabelEC2D:     ec256d,
+				},
+			},
+			nil,
+			"invalid private key: EC2 public coordinates do not match d",
+		}, {
+			"CurveP256 d out of range", &Key{
+				Type: KeyTypeEC2,
+				Params: map[any]any{
+					KeyLabelEC2Curve: CurveP256,
+					KeyLabelEC2X:     ec256x,
+					KeyLabelEC2Y:     ec256y,
+					KeyLabelEC2D:     bytes.Repeat([]byte{0xff}, 32),
+				},
+			},
+			nil,
+			"invalid private key: input overflows the modulus",
+		}, {
 			"CurveP384", &Key{
 				Type: KeyTypeEC2,
 				Params: map[any]any{
@@ -2339,6 +2368,28 @@ func TestKey_PrivateKey(t *testing.T) {
 			},
 			nil,
 			`unsupported curve "unknown curve value 70" for key type OKP`,
+		}, {
+			"OKP Ed448", &Key{
+				Type: KeyTypeOKP,
+				Params: map[any]any{
+					KeyLabelOKPCurve: CurveEd448,
+					KeyLabelOKPX:     make([]byte, 57),
+					KeyLabelOKPD:     make([]byte, 57),
+				},
+			},
+			nil,
+			`unsupported curve "Ed448" for key type OKP`,
+		}, {
+			"OKP X448", &Key{
+				Type: KeyTypeOKP,
+				Params: map[any]any{
+					KeyLabelOKPCurve: CurveX448,
+					KeyLabelOKPX:     make([]byte, 56),
+					KeyLabelOKPD:     make([]byte, 56),
+				},
+			},
+			nil,
+			`unsupported curve "X448" for key type OKP`,
 		}, {
 			"OKP missing d", &Key{
 				Type: KeyTypeOKP,

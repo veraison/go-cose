@@ -206,3 +206,23 @@ func Test_MLDSAVerifier_Verify_InvalidSignature(t *testing.T) {
 		})
 	}
 }
+
+func Test_algorithmFromMLDSAParameters(t *testing.T) {
+	tests := []struct {
+		name   string
+		params mldsa.Parameters
+		want   Algorithm
+	}{
+		{"ML-DSA-44", mldsa.MLDSA44(), AlgorithmMLDSA44},
+		{"ML-DSA-65", mldsa.MLDSA65(), AlgorithmMLDSA65},
+		{"ML-DSA-87", mldsa.MLDSA87(), AlgorithmMLDSA87},
+		{"zero value", mldsa.Parameters{}, AlgorithmReserved},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := algorithmFromMLDSAParameters(tt.params); got != tt.want {
+				t.Errorf("algorithmFromMLDSAParameters() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
