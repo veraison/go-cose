@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"math/big"
 	"time"
+
+	"github.com/fxamacker/cbor/v2"
 )
 
 // X5Chain represents a parsed x5chain header value.
@@ -495,6 +497,167 @@ func (m *Sign1Message) VerifyWithX5Chain(external []byte, anchors TrustAnchors, 
 // opts is optional verification options.
 func (m *UntaggedSign1Message) VerifyWithX5Chain(external []byte, anchors TrustAnchors, opts *X5ChainVerifyOptions) ([]*x509.Certificate, error) {
 	return (*Sign1Message)(m).VerifyWithX5Chain(external, anchors, opts)
+}
+
+// VerifyX5Chain verifies a parsed certificate chain against the configured
+// trust settings and returns the verified chain starting from the leaf.
+//
+// It performs the same validation that [Sign1Message.VerifyWithX5Chain] runs on
+// a message's x5chain header: the leaf must be a valid signing certificate, the
+// chain must build to a configured trust anchor, and revocation is checked
+// according to anchors.RevocationMode and opts.CRLPolicy. It verifies no COSE
+// signature, so it suits callers that carry a chain outside a COSE header or
+// that must authorise a signer before verifying.
+//
+// The chain must be ordered leaf first, as [ParseX5Chain] returns it, and
+// anchors is required. opts is optional, and a nil value verifies at time.Now
+// with [CRLPolicyStrict].
+//
+// Reference: https://www.rfc-editor.org/rfc/rfc9360.html#section-2
+func VerifyX5Chain(
+	chain X5Chain, anchors TrustAnchors, opts *X5ChainVerifyOptions,
+) ([]*x509.Certificate, error) {
+	return verifyParsedX5Chain(chain, anchors, opts)
+}
+
+// effectiveHeaders encodes a Headers value in the same way that it will be
+// serialised, applying the Raw* precedence, and then decodes that
+// representation. Callers use the result to ensure that header lookups do not
+// diverge from the bytes covered by a COSE signature.
+func effectiveHeaders(h *Headers) (cbor.RawMessage, ProtectedHeader, UnprotectedHeader, error) {
+	protected, err := h.MarshalProtected()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("x5chain: unable to encode protected header: %w", err)
+	}
+
+	var effectiveProtected ProtectedHeader
+	if err := decMode.Unmarshal(protected, &effectiveProtected); err != nil {
+		return nil, nil, nil, fmt.Errorf("x5chain: invalid protected header: %w", err)
+	}
+
+	unprotected, err := h.MarshalUnprotected()
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("x5chain: unable to encode unprotected header: %w", err)
+	}
+
+	var effectiveUnprotected UnprotectedHeader
+	if err := decMode.Unmarshal(unprotected, &effectiveUnprotected); err != nil {
+		return nil, nil, nil, fmt.Errorf("x5chain: invalid unprotected header: %w", err)
+	}
+
+	return protected, effectiveProtected, effectiveUnprotected, nil
+}
+
+// VerifyWithX5ChainAt verifies the x5chain and the COSE signature of the
+// signature at the given index of a COSE_Sign message, returning the verified
+// certificate chain, starting from the leaf.
+//
+// The x5chain and the algorithm are taken from that signature structure's own
+// protected header, which is covered by Sig_structure and therefore
+// authenticated. They are *not* inherited from the COSE_Sign protected header:
+// both are signer-specific.
+// A signature carrying neither is rejected.
+// An x5chain in any unprotected header is rejected (this is probably stricter
+// than necessary, but keeps things simple).
+//
+// Each signature of a COSE_Sign message may be created by a different signer,
+// or by one signer using several algorithms and credentials, so signatures are
+// verified one at a time. Which signarute must verify is the caller's policy.
+//
+// PKIX validation accepts any extended key usage, so callers must authorise the
+// signer themselves, for example using the Subject, SAN, or EKU of the returned
+// leaf.
+//
+// external is optional externally supplied authenticated data, and must match
+// the value used when the message was signed. anchors is required and
+// configures trust roots and CRL data. opts is optional. A nil value supplies
+// no additional intermediates, uses [CRLPolicyStrict], and verifies at
+// time.Now.
+//
+// # Experimental
+//
+// Notice: The COSE Sign API is EXPERIMENTAL and may be changed or removed in a
+// later release.
+//
+// Reference: https://www.rfc-editor.org/rfc/rfc9360.html#section-2
+func (m *SignMessage) VerifyWithX5ChainAt(
+	index int, external []byte, anchors TrustAnchors, opts *X5ChainVerifyOptions,
+) ([]*x509.Certificate, error) {
+	if m == nil {
+		return nil, errors.New("verifying nil SignMessage")
+	}
+	if m.Payload == nil {
+		return nil, ErrMissingPayload
+	}
+	if index < 0 || index >= len(m.Signatures) {
+		return nil, fmt.Errorf(
+			"signature index %d out of range [0,%d)", index, len(m.Signatures))
+	}
+
+	sig := m.Signatures[index]
+	if sig == nil {
+		return nil, fmt.Errorf("signature %d is nil", index)
+	}
+
+	bodyProtected, _, bodyUnprotected, err := effectiveHeaders(&m.Headers)
+	if err != nil {
+		return nil, err
+	}
+
+	sigProtected, sigHdr, sigUnprotected, err := effectiveHeaders(&sig.Headers)
+	if err != nil {
+		return nil, fmt.Errorf("signature %d: %w", index, err)
+	}
+
+	if _, ok := bodyUnprotected[HeaderLabelX5Chain]; ok {
+		return nil, errors.New("x5chain: unprotected header not supported")
+	}
+	if _, ok := sigUnprotected[HeaderLabelX5Chain]; ok {
+		return nil, fmt.Errorf(
+			"signature %d: x5chain: unprotected header not supported", index)
+	}
+
+	v, ok := sigHdr[HeaderLabelX5Chain]
+	if !ok {
+		return nil, fmt.Errorf("signature %d: x5chain: header not set", index)
+	}
+
+	// ParseX5Chain also validates the contiguous certificate sequence
+	// presented in the header.
+	chain, err := ParseX5Chain(v)
+	if err != nil {
+		return nil, err
+	}
+
+	verifiedChain, err := verifyParsedX5Chain(chain, anchors, opts)
+	if err != nil {
+		return nil, err
+	}
+	if len(verifiedChain) == 0 {
+		return nil, errors.New("x5chain verification failed: empty verified chain")
+	}
+
+	alg, err := sigHdr.Algorithm()
+	if err != nil {
+		return nil, fmt.Errorf(
+			"signature %d: unable to get verification algorithm: %w", index, err)
+	}
+
+	verifier, err := NewVerifier(alg, verifiedChain[0].PublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("unable to instantiate verifier: %w", err)
+	}
+
+	// Verify re-checks the algorithm
+	verifiedSignature := *sig
+	verifiedSignature.Headers.Protected = sigHdr
+	verifiedSignature.Headers.RawProtected = sigProtected
+
+	if err := verifiedSignature.Verify(verifier, bodyProtected, m.Payload, external); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrX5ChainSignature, err)
+	}
+
+	return verifiedChain, nil
 }
 
 // LoadTrustAnchors loads PEM or DER trust-anchor and CRL files into a
