@@ -84,11 +84,17 @@ var testCases = []struct {
 	{name: "sign1-verify-0006"},
 	{name: "sign1-verify-0007"},                      // EdDSA Ed25519
 	{name: "sign1-verify-0008", deterministic: true}, // ML-DSA-44
+	{name: "sign1-verify-0009"},                      // ML-DSA-65, external implementation A
+	{name: "sign1-verify-0010"},                      // ML-DSA-65, external implementation B
+	{name: "sign1-verify-0011"},                      // ML-DSA-65, external implementation C
 	{name: "sign1-verify-negative-0000", err: "cbor: invalid protected header: cbor: require bstr type"},
 	{name: "sign1-verify-negative-0001", err: "cbor: invalid protected header: cbor: protected header: require map type"},
 	{name: "sign1-verify-negative-0002", err: "cbor: invalid protected header: cbor: found duplicate map key cose.headerLabelValidator{value:1} at map element index 1"},
 	{name: "sign1-verify-negative-0003", err: "cbor: invalid unprotected header: cbor: found duplicate map key cose.headerLabelValidator{value:4} at map element index 1"},
 	{name: "sign1-verify-negative-0004"}, // EdDSA Ed25519 invalid signature
+	{name: "sign1-verify-negative-0005"}, // ML-DSA-65 wrong public key
+	{name: "sign1-verify-negative-0006"}, // ML-DSA-65 signature bit flipped
+	{name: "sign1-verify-negative-0007"}, // ML-DSA-65 payload bit flipped
 }
 
 func TestConformance(t *testing.T) {
