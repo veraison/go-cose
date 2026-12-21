@@ -1,13 +1,13 @@
 package cose
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"errors"
 	"fmt"
-	"math/big"
 	"reflect"
 	"slices"
 	"strconv"
@@ -129,7 +129,7 @@ func (ko KeyOp) String() string {
 	case KeyOpMACVerify:
 		return "MAC verify"
 	case KeyOpReserved:
-		return "Reserved"
+		return reservedName
 	default:
 		return "unknown key_op value " + strconv.FormatInt(int64(ko), 10)
 	}
@@ -159,7 +159,7 @@ func (kt KeyType) String() string {
 	case KeyTypeSymmetric:
 		return "Symmetric"
 	case KeyTypeReserved:
-		return "Reserved"
+		return reservedName
 	default:
 		return "unknown key type value " + strconv.FormatInt(int64(kt), 10)
 	}
@@ -216,7 +216,7 @@ func (c Curve) String() string {
 	case CurveEd448:
 		return "Ed448"
 	case CurveReserved:
-		return "Reserved"
+		return reservedName
 	default:
 		return "unknown curve value " + strconv.FormatInt(int64(c), 10)
 	}
@@ -300,7 +300,7 @@ func (k *Key) ParamString(label any) (string, bool) {
 
 // ParamBool returns the value of the parameter with the given label, if it
 // exists and is of type bool or can be converted to bool.
-func (k *Key) ParamBool(label any) (bool, bool) {
+func (k *Key) ParamBool(label any) (v, ok bool) {
 	v, ok, err := decodeBool(k.Params, label)
 	return v, ok && err == nil
 }
@@ -410,7 +410,12 @@ func NewKeyFromPublic(pub crypto.PublicKey) (*Key, error) {
 			return nil, fmt.Errorf("unsupported curve: %v", vk.Curve)
 		}
 
-		return NewKeyEC2(alg, vk.X.Bytes(), vk.Y.Bytes(), nil)
+		point, err := vk.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPubKey, err)
+		}
+		x, y := splitUncompressedPoint(point)
+		return NewKeyEC2(alg, x, y, nil)
 	case ed25519.PublicKey:
 		return NewKeyOKP(AlgorithmEdDSA, []byte(vk), nil)
 	default:
@@ -429,7 +434,16 @@ func NewKeyFromPrivate(priv crypto.PrivateKey) (*Key, error) {
 			return nil, fmt.Errorf("unsupported curve: %v", sk.Curve)
 		}
 
-		return NewKeyEC2(alg, sk.X.Bytes(), sk.Y.Bytes(), sk.D.Bytes())
+		point, err := sk.PublicKey.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPrivKey, err)
+		}
+		d, err := sk.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPrivKey, err)
+		}
+		x, y := splitUncompressedPoint(point)
+		return NewKeyEC2(alg, x, y, d)
 	case ed25519.PrivateKey:
 		return NewKeyOKP(AlgorithmEdDSA, []byte(sk[32:]), []byte(sk[:32]))
 	default:
@@ -449,7 +463,7 @@ var (
 // Validate ensures that the parameters set inside the Key are internally
 // consistent (e.g., that the key type is appropriate to the curve).
 // It also checks that the key is valid for the requested operation.
-func (k Key) validate(op KeyOp) error {
+func (k Key) validate(op KeyOp) error { //nolint:gocyclo // flat switch over key types and parameters
 	switch k.Type {
 	case KeyTypeEC2:
 		crv, x, y, d := k.EC2()
@@ -725,10 +739,10 @@ func (k *Key) PublicKey() (crypto.PublicKey, error) {
 
 		_, x, y, _ := k.EC2()
 
-		pub := &ecdsa.PublicKey{Curve: curve, X: new(big.Int), Y: new(big.Int)}
-		pub.X.SetBytes(x)
-		pub.Y.SetBytes(y)
-
+		pub, err := ecdsa.ParseUncompressedPublicKey(curve, uncompressedPoint(x, y))
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPubKey, err)
+		}
 		return pub, nil
 	case AlgorithmEdDSA:
 		_, x, _ := k.OKP()
@@ -754,7 +768,7 @@ func (k *Key) PrivateKey() (crypto.PrivateKey, error) {
 		_, x, y, d := k.EC2()
 		// RFC 9053 permits an EC2 private key to omit x and y, so
 		// validate(KeyOpSign) does not require them. A Go ecdsa.PrivateKey
-		// includes its public key, and we do not derive it from d here.
+		// includes its public key, which must match the one derived from d.
 		if len(x) == 0 || len(y) == 0 {
 			return nil, fmt.Errorf("%w: EC2 public coordinates x and y are required", ErrInvalidPrivKey)
 		}
@@ -769,14 +783,18 @@ func (k *Key) PrivateKey() (crypto.PrivateKey, error) {
 			curve = elliptic.P521()
 		}
 
-		bx := new(big.Int).SetBytes(x)
-		by := new(big.Int).SetBytes(y)
-		bd := new(big.Int).SetBytes(d)
-
-		return &ecdsa.PrivateKey{
-			PublicKey: ecdsa.PublicKey{Curve: curve, X: bx, Y: by},
-			D:         bd,
-		}, nil
+		priv, err := ecdsa.ParseRawPrivateKey(curve, d)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPrivKey, err)
+		}
+		point, err := priv.PublicKey.Bytes()
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w", ErrInvalidPrivKey, err)
+		}
+		if !bytes.Equal(point, uncompressedPoint(x, y)) {
+			return nil, fmt.Errorf("%w: EC2 public coordinates do not match d", ErrInvalidPrivKey)
+		}
+		return priv, nil
 	case AlgorithmEdDSA:
 		_, x, d := k.OKP()
 		if len(x) == 0 {
@@ -942,6 +960,20 @@ func (k *Key) deriveAlgorithm() (Algorithm, error) {
 	}
 }
 
+// uncompressedPoint returns the SEC 1 uncompressed encoding of an EC point.
+func uncompressedPoint(x, y []byte) []byte {
+	point := make([]byte, 0, 1+len(x)+len(y))
+	point = append(point, 0x04)
+	point = append(point, x...)
+	return append(point, y...)
+}
+
+// splitUncompressedPoint returns the coordinates of a SEC 1 uncompressed EC point.
+func splitUncompressedPoint(point []byte) (x, y []byte) {
+	size := (len(point) - 1) / 2
+	return point[1 : 1+size], point[1+size:]
+}
+
 func algorithmFromEllipticCurve(c elliptic.Curve) Algorithm {
 	switch c {
 	case elliptic.P256():
@@ -1004,7 +1036,7 @@ func decodeBytes(dic map[any]any, lbl any) (b []byte, ok bool, err error) {
 	return reflect.ValueOf(val).Bytes(), true, nil
 }
 
-func decodeInt(dic map[any]any, lbl any) (int64, bool, error) {
+func decodeInt(dic map[any]any, lbl any) (b int64, ok bool, err error) {
 	val, ok := dic[lbl]
 	if !ok {
 		return 0, false, nil
@@ -1018,7 +1050,7 @@ func decodeInt(dic map[any]any, lbl any) (int64, bool, error) {
 	return 0, true, fmt.Errorf("invalid type: expected int64, got %T", val)
 }
 
-func decodeUint(dic map[any]any, lbl any) (uint64, bool, error) {
+func decodeUint(dic map[any]any, lbl any) (b uint64, ok bool, err error) {
 	val, ok := dic[lbl]
 	if !ok {
 		return 0, false, nil
@@ -1038,7 +1070,7 @@ func decodeUint(dic map[any]any, lbl any) (uint64, bool, error) {
 	return 0, true, fmt.Errorf("invalid type: expected uint64, got %T", val)
 }
 
-func decodeString(dic map[any]any, lbl any) (string, bool, error) {
+func decodeString(dic map[any]any, lbl any) (b string, ok bool, err error) {
 	val, ok := dic[lbl]
 	if !ok {
 		return "", false, nil
@@ -1052,7 +1084,7 @@ func decodeString(dic map[any]any, lbl any) (string, bool, error) {
 	return "", true, fmt.Errorf("invalid type: expected uint64, got %T", val)
 }
 
-func decodeBool(dic map[any]any, lbl any) (bool, bool, error) {
+func decodeBool(dic map[any]any, lbl any) (b bool, ok bool, err error) {
 	val, ok := dic[lbl]
 	if !ok {
 		return false, false, nil

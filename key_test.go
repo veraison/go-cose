@@ -9,7 +9,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"math/big"
 	"reflect"
 	"strconv"
 	"testing"
@@ -288,7 +287,7 @@ func TestKey_UnmarshalCBOR(t *testing.T) {
 			data: []byte{
 				0xa2,       // map(2)
 				0x01, 0x01, // kty: OKP
-				0x04, 0x41, 0x01, // key_ops: bstr(1)
+				0x04, 0x41, 0x01, // key_ops: bstr (1)
 			},
 			want:    nil,
 			wantErr: "key_ops: invalid type: expected []any, got []uint8",
@@ -319,7 +318,7 @@ func TestKey_UnmarshalCBOR(t *testing.T) {
 			data: []byte{
 				0xa2,       // map(2)
 				0x01, 0x01, // kty: OKP
-				0x05, 0x01, // base_iv: int(1)
+				0x05, 0x01, // base_iv: int (1)
 			},
 			want:    nil,
 			wantErr: "base_iv: invalid type: expected []uint8, got int64",
@@ -450,7 +449,7 @@ func TestKey_UnmarshalCBOR(t *testing.T) {
 				0x82,                         // array (2)
 				0x02,                         // verify
 				0x64, 0x73, 0x69, 0x67, 0x6e, // tstr: sign
-				0x05, 0x43, 0x03, 0x02, 0x01, // base_iv: bytes(5)
+				0x05, 0x43, 0x03, 0x02, 0x01, // base_iv: bytes (5)
 				0x20, 0x06, // curve: Ed25519
 				0x21, 0x58, 0x20, //  x-coordinate: bytes(32)
 				0x15, 0x52, 0x2e, 0xf1, 0x57, 0x29, 0xcc, 0xf3, // 32-byte value
@@ -787,7 +786,7 @@ func TestKey_MarshalCBOR(t *testing.T) {
 			want: []byte{
 				0xa2,       // map (2)
 				0x01, 0x01, // kty: OKP
-				0x05, 0x43, 0x03, 0x02, 0x01, // base_iv: bytes(3)
+				0x05, 0x43, 0x03, 0x02, 0x01, // base_iv: bytes (3)
 			},
 		}, {
 			name: "OKP with kty and alg",
@@ -822,7 +821,7 @@ func TestKey_MarshalCBOR(t *testing.T) {
 				0xa3,       // map (3)
 				0x01, 0x01, // kty: OKP
 				0x02, 0x43, 0x01, 0x02, 0x03, // kid: bytes(3)
-				0x04, 0x83, // key_ops: array(3)
+				0x04, 0x83, // key_ops: array (3)
 				0x03, 0x04, 0x3a, 0x00, 0x01, 0x11, 0x6f, // -70000
 			},
 		}, {
@@ -1327,10 +1326,7 @@ func TestNewKeyFromPrivate(t *testing.T) {
 		wantErr string
 	}{
 		{
-			"ecdsa", &ecdsa.PrivateKey{
-				PublicKey: ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)},
-				D:         new(big.Int).SetBytes(d),
-			}, &Key{
+			"ecdsa", mustECDSAPrivateKey(t, elliptic.P256(), d), &Key{
 				Algorithm: AlgorithmES256,
 				Type:      KeyTypeEC2,
 				Params: map[any]any{
@@ -1343,10 +1339,7 @@ func TestNewKeyFromPrivate(t *testing.T) {
 			"",
 		},
 		{
-			"ecdsa invalid", &ecdsa.PrivateKey{
-				PublicKey: ecdsa.PublicKey{Curve: *new(elliptic.Curve), X: big.NewInt(1), Y: big.NewInt(2)},
-				D:         big.NewInt(3),
-			},
+			"ecdsa invalid", &ecdsa.PrivateKey{},
 			nil,
 			"unsupported curve: <nil>",
 		},
@@ -1391,7 +1384,7 @@ func TestNewKeyFromPublic(t *testing.T) {
 		wantErr string
 	}{
 		{
-			"ecdsa", &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(ecx), Y: new(big.Int).SetBytes(ecy)},
+			"ecdsa", mustECDSAPublicKey(t, elliptic.P256(), ecx, ecy),
 			&Key{
 				Algorithm: AlgorithmES256,
 				Type:      KeyTypeEC2,
@@ -1404,7 +1397,7 @@ func TestNewKeyFromPublic(t *testing.T) {
 			"",
 		},
 		{
-			"ecdsa invalid", &ecdsa.PublicKey{Curve: *new(elliptic.Curve), X: big.NewInt(1), Y: big.NewInt(2)},
+			"ecdsa invalid", &ecdsa.PublicKey{},
 			nil,
 			"unsupported curve: <nil>",
 		},
@@ -1652,14 +1645,7 @@ func TestKey_PrivateKey(t *testing.T) {
 					KeyLabelEC2D:     ec256d,
 				},
 			},
-			&ecdsa.PrivateKey{
-				PublicKey: ecdsa.PublicKey{
-					Curve: elliptic.P256(),
-					X:     new(big.Int).SetBytes(ec256x),
-					Y:     new(big.Int).SetBytes(ec256y),
-				},
-				D: new(big.Int).SetBytes(ec256d),
-			},
+			mustECDSAPrivateKey(t, elliptic.P256(), ec256d),
 			"",
 		}, {
 			"CurveP256 compressed x", &Key{
@@ -1692,14 +1678,7 @@ func TestKey_PrivateKey(t *testing.T) {
 					KeyLabelEC2D:     ec384d,
 				},
 			},
-			&ecdsa.PrivateKey{
-				PublicKey: ecdsa.PublicKey{
-					Curve: elliptic.P384(),
-					X:     new(big.Int).SetBytes(ec384x),
-					Y:     new(big.Int).SetBytes(ec384y),
-				},
-				D: new(big.Int).SetBytes(ec384d),
-			},
+			mustECDSAPrivateKey(t, elliptic.P384(), ec384d),
 			"",
 		}, {
 			"CurveP521", &Key{
@@ -1711,14 +1690,7 @@ func TestKey_PrivateKey(t *testing.T) {
 					KeyLabelEC2D:     ec521d,
 				},
 			},
-			&ecdsa.PrivateKey{
-				PublicKey: ecdsa.PublicKey{
-					Curve: elliptic.P521(),
-					X:     new(big.Int).SetBytes(ec521x),
-					Y:     new(big.Int).SetBytes(ec521y),
-				},
-				D: new(big.Int).SetBytes(ec521d),
-			},
+			mustECDSAPrivateKey(t, elliptic.P521(), ec521d),
 			"",
 		}, {
 			"unknown key type", &Key{
@@ -1874,12 +1846,19 @@ func TestKey_PublicKey(t *testing.T) {
 					KeyLabelEC2Y:     ec256y,
 				},
 			},
-			&ecdsa.PublicKey{
-				Curve: elliptic.P256(),
-				X:     new(big.Int).SetBytes(ec256x),
-				Y:     new(big.Int).SetBytes(ec256y),
-			},
+			mustECDSAPublicKey(t, elliptic.P256(), ec256x, ec256y),
 			"",
+		}, {
+			"CurveP256 point not on curve", &Key{
+				Type: KeyTypeEC2,
+				Params: map[any]any{
+					KeyLabelEC2Curve: CurveP256,
+					KeyLabelEC2X:     mustHexToBytes("30a0424cd21c2944838a2d75c92b37e76ea20d9f00893a3b4eee8a3c0ab1ec3e"),
+					KeyLabelEC2Y:     mustHexToBytes("e04b65e92456d9888b52b379bdfbd51ee869ef1f0fc65b6659695b6cce081723"),
+				},
+			},
+			nil,
+			"invalid public key: P256 point not on curve",
 		}, {
 			"CurveP384", &Key{
 				Type: KeyTypeEC2,
@@ -1889,11 +1868,7 @@ func TestKey_PublicKey(t *testing.T) {
 					KeyLabelEC2Y:     ec384y,
 				},
 			},
-			&ecdsa.PublicKey{
-				Curve: elliptic.P384(),
-				X:     new(big.Int).SetBytes(ec384x),
-				Y:     new(big.Int).SetBytes(ec384y),
-			},
+			mustECDSAPublicKey(t, elliptic.P384(), ec384x, ec384y),
 			"",
 		}, {
 			"CurveP521", &Key{
@@ -1904,11 +1879,7 @@ func TestKey_PublicKey(t *testing.T) {
 					KeyLabelEC2Y:     ec521y,
 				},
 			},
-			&ecdsa.PublicKey{
-				Curve: elliptic.P521(),
-				X:     new(big.Int).SetBytes(ec521x),
-				Y:     new(big.Int).SetBytes(ec521y),
-			},
+			mustECDSAPublicKey(t, elliptic.P521(), ec521x, ec521y),
 			"",
 		}, {
 			"unknown key type", &Key{
@@ -2084,12 +2055,32 @@ func newEC2(t *testing.T, crv elliptic.Curve) (x, y, d []byte) {
 		t.Fatal(err)
 	}
 
-	size := (crv.Params().BitSize + 7) / 8
-	x = make([]byte, size)
-	copy(x[size-len(priv.X.Bytes()):], priv.X.Bytes())
-	y = make([]byte, size)
-	copy(y[size-len(priv.Y.Bytes()):], priv.Y.Bytes())
-	d = make([]byte, size)
-	copy(d[size-len(priv.D.Bytes()):], priv.D.Bytes())
+	point, err := priv.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err = priv.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, y = splitUncompressedPoint(point)
 	return x, y, d
+}
+
+func mustECDSAPublicKey(t *testing.T, crv elliptic.Curve, x, y []byte) *ecdsa.PublicKey {
+	t.Helper()
+	pub, err := ecdsa.ParseUncompressedPublicKey(crv, uncompressedPoint(x, y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub
+}
+
+func mustECDSAPrivateKey(t *testing.T, crv elliptic.Curve, d []byte) *ecdsa.PrivateKey {
+	t.Helper()
+	priv, err := ecdsa.ParseRawPrivateKey(crv, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return priv
 }
