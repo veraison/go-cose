@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rsa"
 	_ "crypto/sha256"
 	_ "crypto/sha512"
@@ -81,12 +82,19 @@ var testCases = []struct {
 	{name: "sign1-verify-0004"},
 	{name: "sign1-verify-0005"},
 	{name: "sign1-verify-0006"},
-	{name: "sign1-verify-0007"}, // EdDSA Ed25519
+	{name: "sign1-verify-0007"},                      // EdDSA Ed25519
+	{name: "sign1-verify-0008", deterministic: true}, // ML-DSA-44
+	{name: "sign1-verify-0009"},                      // ML-DSA-65, external implementation A
+	{name: "sign1-verify-0010"},                      // ML-DSA-65, external implementation B
+	{name: "sign1-verify-0011"},                      // ML-DSA-65, external implementation C
 	{name: "sign1-verify-negative-0000", err: "cbor: invalid protected header: cbor: require bstr type"},
 	{name: "sign1-verify-negative-0001", err: "cbor: invalid protected header: cbor: protected header: require map type"},
 	{name: "sign1-verify-negative-0002", err: "cbor: invalid protected header: cbor: found duplicate map key cose.headerLabelValidator{value:1} at map element index 1"},
 	{name: "sign1-verify-negative-0003", err: "cbor: invalid unprotected header: cbor: found duplicate map key cose.headerLabelValidator{value:4} at map element index 1"},
 	{name: "sign1-verify-negative-0004"}, // EdDSA Ed25519 invalid signature
+	{name: "sign1-verify-negative-0005"}, // ML-DSA-65 wrong public key
+	{name: "sign1-verify-negative-0006"}, // ML-DSA-65 signature bit flipped
+	{name: "sign1-verify-negative-0007"}, // ML-DSA-65 payload bit flipped
 }
 
 func TestConformance(t *testing.T) {
@@ -132,7 +140,7 @@ func testVerify1(t *testing.T, tc *TestCase, wantErr string) {
 		}
 	}()
 	var verifier cose.Verifier
-	_, verifier, err = getSigner(tc, false)
+	_, verifier, err = getSignerVerifier(tc, false, false)
 	if err != nil {
 		return
 	}
@@ -154,7 +162,7 @@ func testVerify1(t *testing.T, tc *TestCase, wantErr string) {
 }
 
 func testSign1(t *testing.T, tc *TestCase, deterministic bool) {
-	signer, verifier, err := getSigner(tc, true)
+	signer, verifier, err := getSignerVerifier(tc, true, deterministic)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,11 +205,11 @@ func testSign1(t *testing.T, tc *TestCase, deterministic bool) {
 	}
 }
 
-func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
+func getSignerVerifier(tc *TestCase, private, deterministic bool) (cose.Signer, cose.Verifier, error) {
 	alg := mustNameToAlg(tc.Alg)
 
-	// Special handling for OKP keys
-	if tc.Key["kty"] == "OKP" {
+	switch tc.Key["kty"] {
+	case "OKP":
 		switch tc.Key["crv"] {
 		case "Ed25519":
 			// Note: Ed448 would require different key size validation (57 bytes)
@@ -229,22 +237,66 @@ func getSigner(tc *TestCase, private bool) (cose.Signer, cose.Verifier, error) {
 		default:
 			return nil, nil, errors.New("unsupported OKP curve: " + tc.Key["crv"])
 		}
-	}
+	case "AKP":
+		var params mldsa.Parameters
+		switch alg {
+		case cose.AlgorithmMLDSA44:
+			params = mldsa.MLDSA44()
+		case cose.AlgorithmMLDSA65:
+			params = mldsa.MLDSA65()
+		case cose.AlgorithmMLDSA87:
+			params = mldsa.MLDSA87()
+		default:
+			return nil, nil, errors.New("unsupported AKP algorithm: " + tc.Alg)
+		}
 
-	// Original implementation for RSA and EC keys
-	pkey, err := getKey(tc.Key, private)
-	if err != nil {
-		return nil, nil, err
+		var signer cose.Signer
+		if private {
+			privKey, err := mldsa.NewPrivateKey(params, mustHexToBytes(tc.Key["priv"]))
+			if err != nil {
+				return nil, nil, err
+			}
+			// We only expose hedged signer in public APIs.
+			// For reproducibility for the RFC we implement our own deterministic one here
+			if deterministic {
+				signer = &deterministicMldsaSigner{
+					alg: alg,
+					key: privKey,
+				}
+			} else {
+				signer, err = cose.NewSigner(alg, privKey)
+				if err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+
+		pubKey, err := mldsa.NewPublicKey(params, mustHexToBytes(tc.Key["pub"]))
+		if err != nil {
+			return nil, nil, err
+		}
+		verifier, err := cose.NewVerifier(alg, pubKey)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		return signer, verifier, nil
+	default:
+		// Original implementation for RSA and EC keys
+		pkey, err := getKey(tc.Key, private)
+		if err != nil {
+			return nil, nil, err
+		}
+		signer, err := cose.NewSigner(alg, pkey)
+		if err != nil {
+			return nil, nil, err
+		}
+		verifier, err := cose.NewVerifier(alg, pkey.Public())
+		if err != nil {
+			return nil, nil, err
+		}
+		return signer, verifier, nil
 	}
-	signer, err := cose.NewSigner(alg, pkey)
-	if err != nil {
-		return nil, nil, err
-	}
-	verifier, err := cose.NewVerifier(alg, pkey.Public())
-	if err != nil {
-		return nil, nil, err
-	}
-	return signer, verifier, nil
 }
 
 var errECPublicKeyMismatch = errors.New("EC public coordinates do not match d")
@@ -448,6 +500,27 @@ func mustNameToAlg(name string) cose.Algorithm {
 		return cose.AlgorithmES512
 	case "EdDSA":
 		return cose.AlgorithmEdDSA
+	case "ML-DSA-44":
+		return cose.AlgorithmMLDSA44
+	case "ML-DSA-65":
+		return cose.AlgorithmMLDSA65
+	case "ML-DSA-87":
+		return cose.AlgorithmMLDSA87
 	}
 	panic("algorithm name not found: " + name)
+}
+
+// Test only deterministic ML-DSA based signer with a generic [crypto.Signer].
+type deterministicMldsaSigner struct {
+	alg cose.Algorithm
+	key *mldsa.PrivateKey
+}
+
+// Algorithm returns the signing algorithm associated with the private key.
+func (ms *deterministicMldsaSigner) Algorithm() cose.Algorithm {
+	return ms.alg
+}
+
+func (ms *deterministicMldsaSigner) Sign(rand io.Reader, content []byte) ([]byte, error) {
+	return ms.key.SignDeterministic(content, nil)
 }

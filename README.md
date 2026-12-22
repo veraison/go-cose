@@ -223,6 +223,7 @@ These are the required packages for each built-in cose.Algorithm:
 - cose.AlgorithmPS256, cose.AlgorithmES256: `crypto/sha256`
 - cose.AlgorithmPS384, cose.AlgorithmPS512, cose.AlgorithmES384, cose.AlgorithmES512: `crypto/sha512`
 - cose.AlgorithmEdDSA: none
+- cose.AlgorithmMLDSA44, cose.AlgorithmMLDSA65, cose.AlgorithmMLDSA87: none
 
 ### Countersigning
 
@@ -258,6 +259,7 @@ go-cose has built-in supports the following algorithms:
 - PS{256,384,512}: RSASSA-PSS w/ SHA as defined in RFC 8230.
 - ES{256,384,512}: ECDSA w/ SHA as defined in RFC 8152.
 - Ed25519: PureEdDSA as defined in RFC 8152.
+- ML-DSA-{44,65,87}: ML-DSA as defined in RFC9964.
 
 ### Custom Algorithms
 
