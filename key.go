@@ -687,7 +687,11 @@ func (k *Key) UnmarshalCBOR(data []byte) error {
 			case int64:
 				if (k.Type == KeyTypeEC2 || k.Type == KeyTypeOKP) &&
 					(lbl == KeyLabelEC2Curve || lbl == KeyLabelOKPCurve) {
-					v = Curve(v.(int64))
+					vInt, ok := v.(int64)
+					if !ok {
+						return fmt.Errorf("invalid value type %T", v)
+					}
+					v = Curve(vInt)
 				}
 				k.Params[lbl] = v
 			case string:
